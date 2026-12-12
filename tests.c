@@ -36,7 +36,14 @@ static uint32_t row(uint32_t p, const char *t, const char *v, uint32_t a,
   (void)f;
   return ++rows;
 }
-static cube_model_host model;
+static cube_fan_host extended;
+#define model extended.base.base.base
+static uint32_t defaults;
+static int32_t published(uint32_t o, uint32_t flags) {
+  assert(o == 7 && flags < 16);
+  defaults = flags;
+  return 0;
+}
 #define ext model.base.overlay.surface
 #define h ext.base
 static cube_preference_ui_v1 ui;
@@ -50,7 +57,8 @@ static cube_host_v1 *setup(void) {
   b->abi = 1;
   b->redraw = redraw;
   assert(cube_plugin.activate(b) < 0);
-  b->size = sizeof(model);
+  b->size = sizeof(extended);
+  extended.media_defaults = published;
   cube_page_layout_ui_v1 *l =
       &ui.candidates.navigation.list.controls.input.chinese.keyboard.layout;
   l->configure_page = layout;
@@ -101,6 +109,7 @@ int main(void) {
   b->open_page = page;
   ui.preference = pref;
   assert(!activate(b) && codec && !render(0, view) && rows == 5);
+  assert(defaults == 6);
   assert(!event(0, 4) && !render(1, view) && rows == 10);
   assert(matches((const uint8_t *)"chaos-1234567890123.png"));
   assert(!matches((const uint8_t *)"chaos-1234567890123.png.part"));
@@ -123,6 +132,7 @@ int main(void) {
   assert(capture_parse(old, prefs) < 0);
   fail = 1;
   assert(!event(1, 5) && error && !options[0]);
+  assert(defaults == 10);
   assert(!event(0, 3) && opened);
   assert(!event(0, 2) && !deactivate() && !state);
 }

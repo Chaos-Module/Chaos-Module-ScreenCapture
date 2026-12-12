@@ -13,6 +13,14 @@ static void status_row(const cube_ui_v1 *ui) {
 }
 extern int32_t capture_parse(const uint8_t *, uint8_t *);
 static uint8_t options[4];
+static int publish(const cube_host_v1 *owner) {
+  const cube_fan_host *ext = (const void *)owner;
+  if (owner->size < sizeof *ext || !ext->media_defaults)
+    return 0;
+  return ext->media_defaults(owner->owner, options[0] | options[1] << 1 |
+                                               options[2] << 2 |
+                                               options[3] << 3);
+}
 static int32_t activate(const cube_host_v1 *h) {
   api = cube_dev(h);
   services = (const void *)h;
@@ -37,6 +45,11 @@ static int32_t activate(const cube_host_v1 *h) {
   int rc = services->register_encoder(h->owner, encode);
   if (rc)
     return rc;
+  rc = publish(h);
+  if (rc) {
+    services->register_encoder(h->owner, NULL);
+    return rc;
+  }
   host = h;
   error = 0;
   return 0;
@@ -137,9 +150,13 @@ static int32_t event(uint32_t p, uint32_t a) {
       uint32_t i = a == 10 ? 3 : a < 7 ? a - 5 : 2;
       uint8_t old = options[i];
       options[i] = i == 2 ? a - 7 : !old;
-      error = config.write_config(host->owner, options, sizeof options);
-      if (error)
+      error = publish(host);
+      if (!error)
+        error = config.write_config(host->owner, options, sizeof options);
+      if (error) {
         options[i] = old;
+        publish(host);
+      }
     }
   } else if (a == 3) {
     page_start = 0;

@@ -65,7 +65,8 @@ static int begin_image(image_stream *s, enum image_kind k, uint32_t w,
     b[10] = 54;
     b[14] = 40;
     little(b + 18, w);
-    little(b + 22, 0u - h);
+    /* Positive height keeps the watch's bounded BMP decoder compatible. */
+    little(b + 22, h);
     b[26] = 1;
     b[28] = 24;
     little(b + 34, bytes);
@@ -198,7 +199,7 @@ static int write_frame(image_stream *s, const uint8_t *bgr, size_t size,
   if (s->kind == STILL_BMP) {
     unsigned n = s->width * 3;
     for (unsigned y = 0; y < s->height && !s->failed; y++) {
-      put(s, bgr + y * stride, n);
+      put(s, bgr + (s->height - 1 - y) * stride, n);
       put(s, "\0\0\0", (0u - n) & 3);
     }
   } else if (s->kind == MOVIE_GIF)

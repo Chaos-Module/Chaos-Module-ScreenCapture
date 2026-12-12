@@ -5,8 +5,8 @@ import tempfile
 from PIL import Image
 
 with tempfile.TemporaryDirectory() as tmp:
-    exe = Path(tmp) / 'encode'
-    subprocess.run(['clang', '-Wall', '-Wextra', '-Werror', '-O2',
+    exe = Path(tmp) / 'encode.exe'
+    subprocess.run(['clang', '-Wall', '-Wextra', '-Werror', '-O2', '-D_CRT_SECURE_NO_WARNINGS',
                     Path(__file__).with_name('encode_test.c'), '-o', exe], check=True)
     for w, h in [(1, 1), (17, 19), (224, 2), (336, 480)]:
         for kind, fmt in enumerate(['BMP', 'PNG', 'PNG', 'GIF']):

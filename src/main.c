@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "browser.h"
 #include "cube_development.h"
+#include "stream.h"
+static const cube_surface_host *services;
 static const cube_development_host *api;
 static const cube_host_v1 *host;
 static int error;
@@ -11,6 +14,9 @@ static void status_row(const cube_ui_v1 *ui) {
 static uint8_t options[3];
 static int32_t activate(const cube_host_v1 *h) {
   api = cube_dev(h);
+  services = (const void *)h;
+  if (!api || h->size < sizeof(*services) || !services->register_encoder)
+    return -71;
   if (!api || !api->media || !api->media_state || !h->open_page)
     return -71;
   int n = config.read_config(h->owner, options, 3);
@@ -18,6 +24,9 @@ static int32_t activate(const cube_host_v1 *h) {
     options[0] = options[1] = options[2] = 1;
   else if (n != 3 || options[0] > 1 || options[1] > 1 || options[2] > 1)
     return -22;
+  int rc = services->register_encoder(h->owner, encode);
+  if (rc)
+    return rc;
   host = h;
   error = 0;
   return 0;
@@ -32,13 +41,22 @@ static int32_t deactivate(void) {
     return -16;
   if ((state & 1) && api->media(host->owner, 0, 0, 0))
     return -16;
+  if (services->register_encoder(host->owner, NULL))
+    return -16;
   host = NULL;
   return 0;
 }
 static const char *title(uint32_t p) {
-  return p == 0 ? "截屏与录屏" : p == 1 ? "设置" : NULL;
+  return p == 0   ? "截屏与录屏"
+         : p == 1 ? "截屏与录屏"
+         : p == 2 ? "截图与录屏"
+         : p == 3 ? "媒体详情"
+         : p == 4 ? "删除确认"
+                  : NULL;
 }
 static int32_t render(uint32_t p, const cube_ui_v1 *u) {
+  if (host && p >= 2 && p <= 4)
+    return browser_render(p, u);
   if (!host || p > 1 || cube_layout(u, host->owner, 2, 9))
     return -22;
   if (!p) {
@@ -47,12 +65,19 @@ static int32_t render(uint32_t p, const cube_ui_v1 *u) {
       u->row(u->parent, "采集服务不可用", NULL, 0, CUBE_ROW_INFO);
       return 0;
     }
-    u->row(u->parent, state & 1 ? "停止录屏" : "开始录屏",
-           options[2] ? "GIF模式" : "APNG模式", 1,
-           CUBE_ROW_LINK | CUBE_ROW_AFTER(6));
+    if (state & 12)
+      u->row(u->parent, state & 8 ? "正在保存" : "正在截屏", NULL, 0,
+             CUBE_ROW_INFO);
+    else
+      u->row(u->parent, state & 1 ? "停止录屏" : "开始录屏",
+             options[2] ? "GIF模式" : "APNG模式", 1,
+             CUBE_ROW_LINK | CUBE_ROW_AFTER(6));
     u->row(u->parent, "遮盖熄屏",
            state & 2 ? "等待熄屏，点击取消" : "点击开始/取消", 2,
            CUBE_ROW_LINK | CUBE_ROW_AFTER(6));
+    if (!state)
+      u->row(u->parent, "立即截屏", options[1] ? "PNG" : "BMP", 9,
+             CUBE_ROW_LINK | CUBE_ROW_AFTER(6));
     u->row(u->parent, "截图/录屏管理", NULL, 3,
            CUBE_ROW_LINK | CUBE_ROW_AFTER(6));
     u->row(u->parent, "设置", NULL, 4, CUBE_ROW_LINK);
@@ -78,7 +103,10 @@ static int32_t render(uint32_t p, const cube_ui_v1 *u) {
   return 0;
 }
 static int32_t event(uint32_t p, uint32_t a) {
-  if (!host || p > 1 || (!p && (a < 1 || a > 4)) || (p && (a < 5 || a > 8)))
+  if (host && p >= 2 && p <= 4)
+    return browser_event(host, p, a);
+  if (!host || p > 1 || (!p && (a < 1 || (a > 4 && a != 9))) ||
+      (p && (a < 5 || a > 8)))
     return -22;
   if (a == 4)
     return host->open_page(host->owner, 1);
@@ -96,8 +124,12 @@ static int32_t event(uint32_t p, uint32_t a) {
       if (error)
         options[i] = old;
     }
-  } else if (a == 3)
-    error = api->media(host->owner, 4, options[0], 0);
+  } else if (a == 3) {
+    page_start = 0;
+    source = options[0];
+    return host->open_page(host->owner, 2);
+  } else if(a==9)
+    error=api->media(host->owner,5,options[0],options[1]);
   else if ((a == 1 && (state & 2)) || (a == 2 && (state & 1)))
     error = -16;
   else
@@ -110,7 +142,7 @@ const cube_plugin_v1 cube_plugin = {sizeof(cube_plugin_v1),
                                     CUBE_DESCRIPTOR_MAGIC,
                                     1,
                                     "screen_capture",
-                                    2,
+                                    5 | CUBE_PLUGIN_DIRECTORY,
                                     activate,
                                     deactivate,
                                     title,

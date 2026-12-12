@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include <stdio.h>
+#include <assert.h>
+#include <stdlib.h>
+#include "src/stream.h"
+static FILE *file;
+static int32_t save(const uint8_t *b,uint32_t n,uint32_t offset){
+ if(offset!=UINT32_MAX && fseek(file,offset,SEEK_SET))return -1;
+ return fwrite(b,1,n,file)==n?0:-1;
+}
+int main(int argc,char **argv){
+ assert(argc==3);
+ file=fopen(argv[2],"wb");
+ assert(file);
+ static uint8_t pixels[336*480*3];
+ int kind=atoi(argv[1]);assert(encode(kind,NULL,0,save)==0);
+ assert(encode(4,pixels,84,save)==0);
+ if(kind>=2){pixels[2]=255;assert(encode(4,pixels,121,save)==0);}
+ assert(encode(5,NULL,0,save)==0);
+ return fclose(file);
+}

@@ -36,7 +36,8 @@ static uint32_t row(uint32_t p, const char *t, const char *v, uint32_t a,
   (void)f;
   return ++rows;
 }
-static cube_development_host h;
+static cube_surface_host ext;
+#define h ext.base
 static cube_preference_ui_v1 ui;
 static cube_ui_v1 *view;
 static cube_host_v1 *setup(void) {
@@ -48,7 +49,7 @@ static cube_host_v1 *setup(void) {
   b->abi = 1;
   b->redraw = redraw;
   assert(cube_plugin.activate(b) < 0);
-  b->size = sizeof(h);
+  b->size = sizeof(ext);
   cube_page_layout_ui_v1 *l =
       &ui.candidates.navigation.list.controls.input.chinese.keyboard.layout;
   l->configure_page = layout;
@@ -74,7 +75,8 @@ static int32_t run(uint32_t o, uint32_t a, uint32_t path, uint32_t format) {
   return 0;
 }
 static int32_t page(uint32_t o, uint32_t p) {
-  assert(o == 7 && p == 1);
+  assert(o == 7 && (p == 1 || p==2));
+  if(p==2)opened++;
   return 0;
 }
 static int32_t pref(uint32_t o, const char *t, const char *d, const char *l,
@@ -83,14 +85,20 @@ static int32_t pref(uint32_t o, const char *t, const char *d, const char *l,
   rows++;
   return 0;
 }
+static cube_encoder codec;
+static int32_t install(uint32_t o,cube_encoder fn){assert(o==7);codec=fn;return 0;}
 int main(void) {
   cube_host_v1 *b = setup();
   h.media = run;
+  ext.register_encoder=install;
   h.media_state = get;
   b->open_page = page;
   ui.preference = pref;
-  assert(!activate(b) && !render(0, view) && rows == 4);
-  assert(!event(0, 4) && !render(1, view) && rows == 8);
+  assert(!activate(b) && codec && !render(0, view) && rows == 5);
+  assert(!event(0, 4) && !render(1, view) && rows == 9);
+  assert(matches((const uint8_t*)"chaos-1234567890123.png"));
+  assert(!matches((const uint8_t*)"chaos-1234567890123.png.part"));
+  assert(!matches((const uint8_t*)"other.bmp"));
   assert(!event(1, 7) && !event(0, 1) && state == 1 && !mode);
   assert(!event(1, 8) && error && !options[2]);
   assert(!event(0, 1) && !state);

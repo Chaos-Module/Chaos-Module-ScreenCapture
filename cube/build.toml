@@ -1,0 +1,7 @@
+blocked = "Host tests only. Missing verified adapter for media.capture"
+schema = 1
+source = "src/main.c"
+targets = ["p67-3.101.043", "n67-3.1.190"]
+
+[icon]
+shared = "chaos"

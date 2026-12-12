@@ -50,7 +50,7 @@ static cube_host_v1 *setup(void) {
   assert(cube_plugin.activate(b) < 0);
   b->size = sizeof(h);
   cube_page_layout_ui_v1 *l =
-      &ui.navigation.list.controls.input.chinese.keyboard.layout;
+      &ui.candidates.navigation.list.controls.input.chinese.keyboard.layout;
   l->configure_page = layout;
   view = &l->file.file.directory.ui;
   view->size = sizeof(ui);

@@ -18,17 +18,33 @@ static uint32_t media_len(const uint8_t *s) {
     n++;
   return n;
 }
-extern int32_t old_media(const uint8_t *, uint32_t);
-
-/* 按文件类型筛选：old_media 返回 1=截图, 2=录屏, 0=非chaos媒体 */
+/* 按扩展名筛选：截图=.png/.bmp，录屏=.gif/.apng；忽略进行中的 .part 文件 */
 static int matches(const uint8_t *name) {
   uint32_t n = media_len(name);
-  if (n >= 40)
+  if (n < 4 || n >= 40)
     return 0;
-  int kind = old_media(name, n);
-  if (!kind)
+  /* 跳过进行中的临时文件（以 .part 结尾） */
+  if (n >= 5 && name[n-5]=='.' && name[n-4]=='p' &&
+      name[n-3]=='a' && name[n-2]=='r' && name[n-1]=='t')
     return 0;
-  return (uint32_t)kind == kind_filter;
+  const uint8_t *ext = name + n - 4;
+  if (kind_filter == 1) {
+    /* 截图：.png 或 .bmp */
+    return (ext[0]=='.'&&ext[1]=='p'&&ext[2]=='n'&&ext[3]=='g') ||
+           (ext[0]=='.'&&ext[1]=='b'&&ext[2]=='m'&&ext[3]=='p');
+  }
+  if (kind_filter == 2) {
+    /* 录屏：.gif */
+    if (ext[0]=='.'&&ext[1]=='g'&&ext[2]=='i'&&ext[3]=='f')
+      return 1;
+    /* 录屏：.apng（5 字节后缀） */
+    if (n >= 5) {
+      const uint8_t *ext5 = name + n - 5;
+      if (ext5[0]=='.'&&ext5[1]=='a'&&ext5[2]=='p'&&ext5[3]=='n'&&ext5[4]=='g')
+        return 1;
+    }
+  }
+  return 0;
 }
 
 /* 目录表：与旧版一致，两处储存目录同时扫描合并展示 */

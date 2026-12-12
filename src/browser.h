@@ -47,8 +47,8 @@ static int matches(const uint8_t *name) {
   return 0;
 }
 
-/* 目录表：与旧版一致，两处储存目录同时扫描合并展示 */
-static const char *const DIR_PATH[2] = {"/data/offlinelog", "/data/chaos/media"};
+/* 目录表：/data 相对路径，read_directory 在 Core 内部自动补 /data/ 前缀 */
+static const char *const DIR_PATH[2] = {"offlinelog", "chaos/media"};
 static const char *const DIR_LABEL[2] = {"日志", "媒体"};
 
 static const uint8_t *folder_of(int dir) {
@@ -111,7 +111,7 @@ static int browser_render(uint32_t p, const cube_ui_v1 *u,
     u->row(u->parent, "文件名", (const char *)selected + selected_dir_len, 0,
            CUBE_ROW_INFO | CUBE_ROW_WRAP);
     u->row(u->parent, "所在目录",
-           selected_dir_len == 18 ? "/data/chaos/media" : "/data/offlinelog",
+           selected_dir_len == 12 ? "/data/chaos/media" : "/data/offlinelog",
            0, CUBE_ROW_INFO);
     /* 仅截图支持预览。PNG 尝试解码；BMP 为 472KB 未压缩位图，超出 Core
      * 预览读取上限（256KB），直接给出明确提示而不是报解码失败。

@@ -96,10 +96,14 @@ static int browser_render(uint32_t p, const cube_ui_v1 *u,
   if (p == BROWSER_DELETE_PAGE) {
     if (remove_pending) {
       remove_pending = 0;
-      if (!f->remove_file(u->owner, selected, media_len(selected))) {
+      int32_t rc = f->remove_file(u->owner, selected, media_len(selected));
+      if (!rc) {
         selected[0] = 0;
-        /* 删除成功：回到列表页（open_page 而非 navigate，避免无效 mode） */
-        return h->open_page(h->owner, list_page);
+        /* 删除成功：在 render 上下文中用 navigate(1) 返回上一页（列表页）。
+         * open_page 只在 event 回调中有效；render 中调用会返回 -22，
+         * 导致 confirm_delete 拿到无效 CONFIRMATION 也返回 -22，
+         * Core 把整个 render 结果当作失败，显示"页面读取失败"。 */
+        return f->navigate(u->owner, 1);
       }
       u->row(u->parent, "删除失败", NULL, 0, CUBE_ROW_INFO);
     }

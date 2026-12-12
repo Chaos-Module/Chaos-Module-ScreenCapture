@@ -1,7 +1,7 @@
 # 截屏与录屏
 
-P67 3.101.043，CH-CAP-001..004。使用 Chaos Cube 的 192 字节扩展宿主，由后台工作任务提供 336×480 BGR 帧。仅在用户点击后采集。支持直接截屏、等待遮盖熄屏、取消、BMP / PNG 及 GIF / APNG。录屏以实际帧数结束，写入时暂存，成功后改名。
+P67 3.101.043，CH-CAP-001..004。使用 Chaos Cube 的 208 字节扩展宿主，由后台工作任务提供 336×480 BGR 帧。仅在用户点击后采集。支持直接截屏、等待遮盖熄屏、取消、BMP / PNG 及 GIF / APNG。录屏以实际帧数结束，写入时暂存，成功后改名。
 
-媒体页按目录读取每批八个文件，筛选本模块时间戳命名的文件，图片预览和删除确认使用公共文件组件。旧文件命名和动画播放未接入。录屏编码优先正确性，当前为完整帧，受 16 MiB 上限影响，可用时间可能很短。
+经项目权利人授权，移入 WenHuaYiYang/Chaos-Module b2dcd6b9 的 capture_format.rs 和 capture_settings.rs 中的数据结构、解析器。沿用 CAP2/CAP3、旧截图和录屏文件名、GIF 调色板、LZW、差分帧和静帧合并。旧 Cube 三字节配置升级时将原来的路径同时用于截图和录屏。录制最多 5 分钟或 16 MiB。APNG 仍存完整帧。
 
-主机测试用主仓 sdk/include 编译 tests.c 与 stream_test.c。test_encoder.py 通过 Pillow 对照图像像素，实机帧率、截屏时机和空间压力仍需实测。
+主仓运行 `python tests/run_native_checks.py` 和 `python tests/test_file_image.py`。

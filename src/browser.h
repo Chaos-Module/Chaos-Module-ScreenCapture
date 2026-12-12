@@ -3,14 +3,22 @@
 #define CHAOS_MEDIA_BROWSER_H
 #include "cube_development.h"
 static uint32_t source, page_start, shown, more, remove_pending;
-static uint8_t entries[8][32], selected[64];
+static uint8_t entries[8][40], selected[64];
 static uint32_t media_len(const uint8_t *s) {
   uint32_t n = 0;
   while (s[n])
     n++;
   return n;
 }
+extern int32_t old_media(const uint8_t *, uint32_t);
 static int matches(const uint8_t *name) {
+  uint32_t n = media_len(name);
+  if (n >= 40)
+    return 0;
+  if (old_media(name, n))
+    return 1;
+  if (n < 23)
+    return 0;
   const char *prefix = "chaos-";
   for (int i = 0; i < 6; i++)
     if (name[i] != prefix[i])
@@ -51,10 +59,11 @@ static int browser_render(uint32_t p, const cube_ui_v1 *u) {
     return f->confirm_delete(u->owner, selected, media_len(selected), 13);
   }
   if (p == 3) {
-    u->row(u->parent, "文件名", (const char *)selected + media_len(folder()) + 1,
-           0, CUBE_ROW_INFO | CUBE_ROW_WRAP);
-    if (selected[19 + media_len(folder()) + 2] != 'g' &&
-        selected[19 + media_len(folder()) + 2] != 'a') {
+    u->row(u->parent, "文件名",
+           (const char *)selected + media_len(folder()) + 1, 0,
+           CUBE_ROW_INFO | CUBE_ROW_WRAP);
+    const uint8_t *ext = selected + media_len(selected) - 4;
+    if (ext[0] == '.' && (ext[1] == 'b' || ext[1] == 'p')) {
       if (f->show_image(u->owner, selected, media_len(selected)))
         u->row(u->parent, "无法预览", NULL, 0, CUBE_ROW_INFO);
     }

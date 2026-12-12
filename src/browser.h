@@ -19,32 +19,30 @@ static uint32_t media_len(const uint8_t *s) {
   return n;
 }
 /* 按扩展名筛选：截图=.png/.bmp，录屏=.gif/.apng；忽略进行中的 .part 文件 */
+extern int32_t old_media(const uint8_t *, uint32_t);
+static int prefix(const uint8_t *s, const char *p) {
+  while (*p)
+    if (*s++ != (uint8_t)*p++)
+      return 0;
+  return 1;
+}
 static int matches(const uint8_t *name) {
-  uint32_t n = media_len(name);
-  if (n < 4 || n >= 40)
+  uint32_t n = 0;
+  while (n < sizeof entries[0] && name[n]) {
+    if (name[n] == '/' || name[n] == '\\')
+      return 0;
+    ++n;
+  }
+  if (n <= 4 || n == sizeof entries[0] || !kind_filter)
     return 0;
-  /* 跳过进行中的临时文件（以 .part 结尾） */
-  if (n >= 5 && name[n-5]=='.' && name[n-4]=='p' &&
-      name[n-3]=='a' && name[n-2]=='r' && name[n-1]=='t')
-    return 0;
+  /* 旧版保留名需校验日期与序号。其他相册文件按扩展名分组。 */
+  if (prefix(name, "Chaos-Shot-") || prefix(name, "Chaos-Rec-") ||
+      prefix(name, "chaos-shot-") || prefix(name, "chaos-rec-"))
+    return old_media(name, n) == (int32_t)kind_filter;
   const uint8_t *ext = name + n - 4;
-  if (kind_filter == 1) {
-    /* 截图：.png 或 .bmp */
-    return (ext[0]=='.'&&ext[1]=='p'&&ext[2]=='n'&&ext[3]=='g') ||
-           (ext[0]=='.'&&ext[1]=='b'&&ext[2]=='m'&&ext[3]=='p');
-  }
-  if (kind_filter == 2) {
-    /* 录屏：.gif */
-    if (ext[0]=='.'&&ext[1]=='g'&&ext[2]=='i'&&ext[3]=='f')
-      return 1;
-    /* 录屏：.apng（5 字节后缀） */
-    if (n >= 5) {
-      const uint8_t *ext5 = name + n - 5;
-      if (ext5[0]=='.'&&ext5[1]=='a'&&ext5[2]=='p'&&ext5[3]=='n'&&ext5[4]=='g')
-        return 1;
-    }
-  }
-  return 0;
+  if (kind_filter == 1)
+    return prefix(ext, ".png") || prefix(ext, ".bmp");
+  return prefix(ext, ".gif") || (n > 5 && prefix(ext - 1, ".apng"));
 }
 
 /* 目录表：/data 相对路径，read_directory 在 Core 内部自动补 /data/ 前缀 */
@@ -61,7 +59,8 @@ static void browser_enter(uint32_t page, uint32_t initial_source) {
   (void)initial_source;
   list_page   = page;
   kind_filter = (page == 3) ? 2u : 1u; /* 管理录屏=2, 管理截屏=1 */
-  page_start  = 0;
+  selected[0] = 0;
+  page_start = shown = more = remove_pending = 0;
 }
 
 /* 详情页和删除确认页的固定编号 */
@@ -81,9 +80,7 @@ static void build_selected(int dir, const uint8_t *file) {
   } while (*file++);
 }
 
-/* h 由 main.c 传入，用于删除后通过 open_page 返回列表页 */
-static int browser_render(uint32_t p, const cube_ui_v1 *u,
-                          const cube_host_v1 *h) {
+static int browser_render(uint32_t p, const cube_ui_v1 *u) {
   if (!u || u->size < sizeof(cube_file_tools_ui_v1))
     return -71;
   const cube_file_tools_ui_v1 *f = (const void *)u;
@@ -94,15 +91,14 @@ static int browser_render(uint32_t p, const cube_ui_v1 *u,
 
   /* ── 删除确认页 ── */
   if (p == BROWSER_DELETE_PAGE) {
+    if (!selected[0])
+      return f->navigate(u->owner, 1);
     if (remove_pending) {
       remove_pending = 0;
       int32_t rc = f->remove_file(u->owner, selected, media_len(selected));
       if (!rc) {
         selected[0] = 0;
-        /* 删除成功：在 render 上下文中用 navigate(1) 返回上一页（列表页）。
-         * open_page 只在 event 回调中有效；render 中调用会返回 -22，
-         * 导致 confirm_delete 拿到无效 CONFIRMATION 也返回 -22，
-         * Core 把整个 render 结果当作失败，显示"页面读取失败"。 */
+        /* 每次只退一层，详情页见空选中项后再退回原列表。 */
         return f->navigate(u->owner, 1);
       }
       u->row(u->parent, "删除失败", NULL, 0, CUBE_ROW_INFO);
@@ -112,21 +108,19 @@ static int browser_render(uint32_t p, const cube_ui_v1 *u,
 
   /* ── 媒体详情页 ── */
   if (p == BROWSER_DETAIL_PAGE) {
+    if (!selected[0])
+      return f->navigate(u->owner, 1);
     u->row(u->parent, "文件名", (const char *)selected + selected_dir_len, 0,
            CUBE_ROW_INFO | CUBE_ROW_WRAP);
     u->row(u->parent, "所在目录",
            selected_dir_len == 12 ? "/data/chaos/media" : "/data/offlinelog",
            0, CUBE_ROW_INFO);
-    /* 仅截图支持预览。PNG 尝试解码；BMP 为 472KB 未压缩位图，超出 Core
-     * 预览读取上限（256KB），直接给出明确提示而不是报解码失败。
-     * 录屏文件（.gif/.apng）保持无预览。 */
-    const uint8_t *ext = selected + media_len(selected) - 4;
-    if (ext[0] == '.' && ext[1] == 'p' && ext[2] == 'n' && ext[3] == 'g') {
-      if (f->show_image(u->owner, selected, media_len(selected)))
-        u->row(u->parent, "无法预览", NULL, 0, CUBE_ROW_INFO);
-    } else if (ext[0] == '.' && ext[1] == 'b' && ext[2] == 'm' &&
-               ext[3] == 'p') {
-      u->row(u->parent, "BMP文件过大，暂不支持预览", NULL, 0, CUBE_ROW_INFO);
+    /* Core 对 P67 的原生截屏放宽至 512 KiB，解码仍受宿主限制。 */
+    if (kind_filter == 1) {
+      int32_t rc = f->show_image(u->owner, selected, media_len(selected));
+      if (rc)
+        u->row(u->parent, rc == -27 ? "图片过大，暂不支持预览" : "无法预览",
+               NULL, 0, CUBE_ROW_INFO);
     }
     u->row(u->parent, "删除文件", NULL, 12, CUBE_ROW_LINK);
     return 0;
@@ -137,10 +131,13 @@ static int browser_render(uint32_t p, const cube_ui_v1 *u,
    * 按类型过滤后合并展示，副标题标注文件所在位置（日志/媒体）。
    * 虚拟分页：page_start 为已跳过的命中文件数，而非目录绝对偏移，
    * 因此 offlinelog 中夹杂的系统日志不会把截图挤到后面的页。 */
+  uint32_t skipped;
+  int retry = 1;
+scan:
   shown = more = 0;
   {
     cube_directory_entry_v1 batch[9];
-    uint32_t skipped = 0;
+    skipped = 0;
     int dir;
     for (dir = 0; dir < 2; dir++) {
       const uint8_t *folder = folder_of(dir);
@@ -182,6 +179,11 @@ static int browser_render(uint32_t p, const cube_ui_v1 *u,
     }
   }
 
+  if (!shown && page_start && retry) {
+    page_start = skipped ? (skipped - 1) / 8 * 8 : 0;
+    retry = 0;
+    goto scan;
+  }
   if (!shown && !more) {
     const char *empty = (kind_filter == 2) ? "暂无录屏" : "暂无截图";
     u->row(u->parent, empty, NULL, 0, CUBE_ROW_INFO);
@@ -206,9 +208,9 @@ static int browser_event(const cube_host_v1 *h, uint32_t p, uint32_t a) {
       return h->open_page(h->owner, BROWSER_DETAIL_PAGE);
     } else if (a != 4)
       return -22;
-  } else if (p == BROWSER_DETAIL_PAGE && a == 12)
+  } else if (p == BROWSER_DETAIL_PAGE && a == 12 && selected[0])
     return h->open_page(h->owner, BROWSER_DELETE_PAGE);
-  else if (p == BROWSER_DELETE_PAGE && a == 13)
+  else if (p == BROWSER_DELETE_PAGE && a == 13 && selected[0])
     remove_pending = 1;
   else
     return -22;

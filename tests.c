@@ -84,9 +84,8 @@ static int32_t run(uint32_t o, uint32_t a, uint32_t path, uint32_t format) {
   return 0;
 }
 static int32_t page(uint32_t o, uint32_t p) {
-  assert(o == 7 && (p == 1 || p == 2));
-  if (p == 2)
-    opened++;
+  assert(o == 7 && p >= 1 && p <= 6);
+  opened = (int)p;
   return 0;
 }
 static int32_t pref(uint32_t o, const char *t, const char *d, const char *l,
@@ -101,6 +100,64 @@ static int32_t install(uint32_t o, cube_encoder fn) {
   codec = fn;
   return 0;
 }
+static int back, previews, confirmed, removed;
+static int32_t directory(uint32_t o, const uint8_t *path, uint32_t n,
+                         uint32_t off, cube_directory_entry_v1 *out, uint32_t cap) {
+  assert(o == 7 && cap == 9 && n >= 10);
+  if (off)
+    return 0;
+  int log = path[0] == 'o';
+  if (!log && removed)
+    return 0;
+  for (int i = 0; i < (log ? 8 : 1); i++) {
+    out[i].kind = CUBE_DIRECTORY_FILE;
+    strcpy((char *)out[i].name, log ? "other.png" : "chaos-1234567890123.bmp");
+    if (log)
+      out[i].name[0] = (uint8_t)('a' + i);
+  }
+  return log ? 8 : 1;
+}
+static void target(uint32_t o, const uint8_t *s, uint32_t n) {
+  assert(o == 7 && n == strlen((const char *)s));
+  assert(!strcmp((const char *)s, "chaos/media/chaos-1234567890123.bmp"));
+}
+static int32_t preview(uint32_t o, const uint8_t *s, uint32_t n) {
+  target(o,s,n);
+  previews++;
+  return 0;
+}
+static int32_t confirm(uint32_t o, const uint8_t *s, uint32_t n, uint32_t a) {
+  target(o,s,n);
+  assert(a == 13 && !removed);
+  confirmed++;
+  return 0;
+}
+static int32_t erase(uint32_t o, const uint8_t *s, uint32_t n) {
+  target(o,s,n);
+  assert(confirmed && !removed);
+  removed++;
+  return 0;
+}
+static int32_t go_back(uint32_t o, uint32_t m) {
+  assert(o == 7 && m == 1);
+  back++;
+  return 0;
+}
+static void browser(void) {
+  cube_file_tools_ui_v1 *f = (void *)view;
+  f->file.directory.read_directory = directory;
+  f->show_image = preview;
+  f->confirm_delete = confirm;
+  f->remove_file = erase;
+  f->navigate = go_back;
+  assert(!render(4,view) && shown == 8 && more);
+  assert(!event(4,3) && !render(4,view) && shown == 1 && !more);
+  assert(!event(4,20) && opened == 5 && !render(5,view) && previews == 1);
+  assert(!event(5,12) && opened == 6 && !render(6,view) && confirmed == 1);
+  assert(!removed && !event(6,13) && !render(6,view) && removed && back == 1);
+  assert(!render(5,view) && back == 2 && previews == 1 && event(5,12) < 0);
+  assert(!render(4,view) && shown == 8 && !more && page_start == 0);
+}
 int main(void) {
   cube_host_v1 *b = setup();
   h.media = run;
@@ -108,12 +165,17 @@ int main(void) {
   h.media_state = get;
   b->open_page = page;
   ui.preference = pref;
-  assert(!activate(b) && codec && !render(0, view) && rows == 5);
+  assert(!activate(b) && codec && !render(0, view) && rows == 8);
   assert(defaults == 6);
-  assert(!event(0, 4) && !render(1, view) && rows == 10);
+  assert(!event(0, 5) && opened == 1 && !render(1, view) && rows == 10);
+  assert(!event(0, 6) && opened == 2 && !render(2, view) && rows == 12);
+  assert(!event(0, 4) && opened == 4);
   assert(matches((const uint8_t *)"chaos-1234567890123.png"));
   assert(!matches((const uint8_t *)"chaos-1234567890123.png.part"));
-  assert(!matches((const uint8_t *)"other.bmp"));
+  assert(matches((const uint8_t *)"other.bmp"));
+  assert(!matches((const uint8_t *)"../other.bmp"));
+  assert(!matches((const uint8_t *)"other.gif"));
+  browser();
   assert(!event(1, 7) && !event(0, 1) && state == 1 && !mode);
   assert(!event(1, 8) && error && !options[2]);
   assert(!event(0, 1) && !state);
@@ -121,7 +183,6 @@ int main(void) {
   assert(!event(0, 2) && !state);
   assert(!event(1, 10) && options[3] && !options[0]);
   assert(matches((const uint8_t *)"Chaos-Shot-20261212-01.png"));
-  assert(matches((const uint8_t *)"chaos-rec-12345678-abcdef10.gif"));
   assert(!matches((const uint8_t *)"Chaos-Shot-20260230-01.png"));
   uint8_t old[8] = {'C', 'A', 'P', '2', 0, 1, 0, 0x5b}, prefs[4] = {0};
   assert(!capture_parse(old, prefs) && prefs[1] && prefs[2] && prefs[3] &&
@@ -131,8 +192,11 @@ int main(void) {
   old[7] = 0;
   assert(capture_parse(old, prefs) < 0);
   fail = 1;
-  assert(!event(1, 5) && error && !options[0]);
+  assert(!event(2, 5) && error && !options[0]);
   assert(defaults == 10);
-  assert(!event(0, 3) && opened);
+  assert(!event(0, 3) && opened == 3);
+  assert(matches((const uint8_t *)"chaos-rec-12345678-abcdef10.gif"));
+  assert(matches((const uint8_t *)"clip.apng"));
+  assert(!matches((const uint8_t *)"other.png"));
   assert(!event(0, 2) && !deactivate() && !state);
 }

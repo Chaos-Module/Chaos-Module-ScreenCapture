@@ -55,7 +55,8 @@ static int begin_image(image_stream *s, enum image_kind k, uint32_t w,
   s->total = count;
   s->kind = k;
   s->frames = s->sequence = s->failed = 0;
-  uint8_t b[54] = {0};
+  uint8_t b[54];
+  for (unsigned i=0; i<sizeof b; ++i) ((volatile uint8_t*)b)[i]=0;
   if (k == STILL_BMP) {
     uint32_t bytes = ((3 * w + 3) & ~3u) * h;
     b[0] = 'B';
@@ -99,7 +100,8 @@ static int begin_image(image_stream *s, enum image_kind k, uint32_t w,
 static void png_frame(image_stream *s, const uint8_t *src, uint32_t stride,
                       uint16_t ms) {
   if (s->kind == MOVIE_APNG) {
-    uint8_t hdr[26] = {0};
+    uint8_t hdr[26];
+    for (unsigned i=0; i<sizeof hdr; ++i) ((volatile uint8_t*)hdr)[i]=0;
     big(hdr, s->sequence++);
     big(hdr + 4, s->width);
     big(hdr + 8, s->height);

@@ -85,7 +85,7 @@ static const char *storage_path(int media) {
 static int32_t render(uint32_t p, const cube_ui_v1 *u) {
   /* 文件管理器页：管理录屏(3)、管理截屏(4)、详情(5)、删除确认(6) */
   if (host && p >= 3 && p <= 6)
-    return browser_render(p, u);
+    return browser_render(p, u, host);
   if (!host || p > 2)
     return -22;
   /* 录屏设置页 (p == 1): 偏好设置页不调用 cube_layout（其 configure_page 为 NULL）*/

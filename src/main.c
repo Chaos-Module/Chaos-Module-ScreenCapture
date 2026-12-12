@@ -88,12 +88,10 @@ static int32_t render(uint32_t p, const cube_ui_v1 *u) {
     return browser_render(p, u);
   if (!host || p > 2)
     return -22;
-  /* 录屏设置页 (p == 1) */
+  /* 录屏设置页 (p == 1): 偏好设置页不调用 cube_layout（其 configure_page 为 NULL）*/
   if (p == 1) {
-    if (cube_layout(u, host->owner, 2, 4))
-      return -22;
     const cube_preference_ui_v1 *panel = (const void *)u;
-    if (!panel->preference)
+    if (!u || u->size < sizeof(cube_preference_ui_v1) || !panel->preference)
       return -71;
     u->row(u->parent, "录屏保存位置", storage_path(options[3]), 0,
            CUBE_ROW_INFO | CUBE_ROW_AFTER(7));
@@ -106,12 +104,10 @@ static int32_t render(uint32_t p, const cube_ui_v1 *u) {
     status_row(u);
     return 0;
   }
-  /* 截图设置页 (p == 2) */
+  /* 截图设置页 (p == 2): 偏好设置页不调用 cube_layout */
   if (p == 2) {
-    if (cube_layout(u, host->owner, 2, 4))
-      return -22;
     const cube_preference_ui_v1 *panel = (const void *)u;
-    if (!panel->preference)
+    if (!u || u->size < sizeof(cube_preference_ui_v1) || !panel->preference)
       return -71;
     u->row(u->parent, "截图保存位置", storage_path(options[0]), 0,
            CUBE_ROW_INFO | CUBE_ROW_AFTER(7));

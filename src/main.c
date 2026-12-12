@@ -93,10 +93,8 @@ static int32_t render(uint32_t p, const cube_ui_v1 *u) {
     const cube_preference_ui_v1 *panel = (const void *)u;
     if (!u || u->size < sizeof(cube_preference_ui_v1) || !panel->preference)
       return -71;
-    u->row(u->parent, "录屏保存位置", storage_path(options[3]), 0,
-           CUBE_ROW_INFO | CUBE_ROW_AFTER(7));
-    if (panel->preference(u->owner, "录屏存入 Chaos",
-                          options[3] ? "/data/chaos/media" : "/data/offlinelog",
+    if (panel->preference(u->owner, "存放到Chaos文件夹",
+                          "开启后存放路径将变为\n/data/chaos/media\n关闭变为设备log目录",
                           "启用", NULL, 10, options[3]) ||
         panel->preference(u->owner, "录屏模式", "设置录屏的两种模式", "APNG",
                           "GIF", 7, options[2]))
@@ -109,10 +107,8 @@ static int32_t render(uint32_t p, const cube_ui_v1 *u) {
     const cube_preference_ui_v1 *panel = (const void *)u;
     if (!u || u->size < sizeof(cube_preference_ui_v1) || !panel->preference)
       return -71;
-    u->row(u->parent, "截图保存位置", storage_path(options[0]), 0,
-           CUBE_ROW_INFO | CUBE_ROW_AFTER(7));
     if (panel->preference(
-            u->owner, "截图存入 Chaos",
+            u->owner, "存放到Chaos文件夹",
             "开启后存放路径将变为\n/data/chaos/media\n关闭变为设备log目录",
             "启用", NULL, 5, options[0]) ||
         panel->preference(u->owner, "截图转换为PNG",

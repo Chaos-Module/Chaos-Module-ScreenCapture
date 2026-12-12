@@ -13,6 +13,14 @@ static void status_row(const cube_ui_v1 *ui) {
 }
 extern int32_t capture_parse(const uint8_t *, uint8_t *);
 static uint8_t options[4];
+static int publish(const cube_host_v1 *owner) {
+  const cube_fan_host *ext = (const void *)owner;
+  if (owner->size < sizeof *ext || !ext->media_defaults)
+    return 0;
+  return ext->media_defaults(owner->owner, options[0] | options[1] << 1 |
+                                               options[2] << 2 |
+                                               options[3] << 3);
+}
 static int32_t activate(const cube_host_v1 *h) {
   api = cube_dev(h);
   services = (const void *)h;
@@ -37,6 +45,11 @@ static int32_t activate(const cube_host_v1 *h) {
   int rc = services->register_encoder(h->owner, encode);
   if (rc)
     return rc;
+  rc = publish(h);
+  if (rc) {
+    services->register_encoder(h->owner, NULL);
+    return rc;
+  }
   host = h;
   error = 0;
   return 0;
@@ -173,8 +186,13 @@ static int32_t event(uint32_t p, uint32_t a) {
     uint32_t i = a == 10 ? 3 : 2;
     uint8_t old = options[i];
     options[i] = i == 2 ? (uint8_t)(a - 7) : !old;
-    error = config.write_config(host->owner, options, sizeof options);
-    if (error) options[i] = old;
+    error = publish(host);
+    if (!error)
+      error = config.write_config(host->owner, options, sizeof options);
+    if (error) {
+      options[i] = old;
+      publish(host);
+    }
     host->redraw(host->owner);
     return 0;
   }
@@ -188,13 +206,18 @@ static int32_t event(uint32_t p, uint32_t a) {
     uint32_t i = a - 5;
     uint8_t old = options[i];
     options[i] = !old;
-    error = config.write_config(host->owner, options, sizeof options);
-    if (error) options[i] = old;
+    error = publish(host);
+    if (!error)
+      error = config.write_config(host->owner, options, sizeof options);
+    if (error) {
+      options[i] = old;
+      publish(host);
+    }
     host->redraw(host->owner);
     return 0;
   }
-  /* 主页 (p == 0): a in {1,2,3,4,5,6} */
-  if (p != 0 || a < 1 || a > 6)
+  /* 主页 (p == 0): a in {1..6} plus 9 (overlay shortcut capture) */
+  if (p != 0 || ((a < 1 || a > 6) && a != 9))
     return -22;
   /* 进入子页 */
   if (a == 3) {
@@ -213,6 +236,9 @@ static int32_t event(uint32_t p, uint32_t a) {
   int state = api->media_state(host->owner);
   if (state < 0)
     error = state;
+  /* Overlay shortcut: capture still/movie with the saved defaults. */
+  else if (a == 9)
+    error = api->media(host->owner, 5, options[0], options[1]);
   else if ((a == 1 && (state & 2)) || (a == 2 && (state & 1)))
     error = -16;
   else

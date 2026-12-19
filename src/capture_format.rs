@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Original Chaos authors. Reused by permission from WenHuaYiYang/Chaos-Module
 // at b2dcd6b9315552d5becce52a2181cc322f8f9a51, supervisor/src/capture_format.rs
-//! Streaming GIF89a/BMP encoders. Input is the p67 RGB888 framebuffer (B,G,R).
+//! Streaming GIF89a/BMP encoders. Input is the target RGB888 framebuffer (B,G,R).
 //! No allocation, firmware calls or UI handles in this module.
 
-pub const WIDTH: usize = 336;
-pub const HEIGHT: usize = 480;
+pub const WIDTH: usize = if cfg!(feature = "display-432x514") { 432 } else { 336 };
+pub const HEIGHT: usize = if cfg!(feature = "display-432x514") { 514 } else { 480 };
 pub const FRAME_BYTES: usize = WIDTH * HEIGHT * 3;
 pub const NAME_BYTES: usize = 40;
 pub const ROOT: &[u8] = b"/data/offlinelog\0";
@@ -152,7 +152,7 @@ pub fn data_free(report: &[u8]) -> Option<u64> {
 
 pub fn bmp(out: &mut impl Sink, bgr: &[u8]) -> Result<(), i32> {
     if bgr.len() != FRAME_BYTES { return Err(-22); }
-    // Top-down, uncompressed BGR24. 336*3 is already a multiple of four.
+    // The supported BGR24 strides are multiples of four.
     let mut h = [0u8; 54];
     h[..2].copy_from_slice(b"BM");
     h[2..6].copy_from_slice(&((54 + FRAME_BYTES) as u32).to_le_bytes());

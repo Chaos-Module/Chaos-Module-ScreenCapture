@@ -10,7 +10,8 @@ int main(int argc, char **argv) {
   assert(argc == 5);
   enum image_kind kind = atoi(argv[1]);
   uint32_t w = atoi(argv[2]), h = atoi(argv[3]), stride = w * 3 + 4;
-  static uint8_t frame[1012 * 480];
+  static uint8_t frame[(CHAOS_DISPLAY_WIDTH * 3 + 4) * CHAOS_DISPLAY_HEIGHT];
+  assert(w <= CHAOS_DISPLAY_WIDTH && h <= CHAOS_DISPLAY_HEIGHT);
   image_stream s = {.write = sink};
   assert(begin_image(&s, kind, w, h, 1) < 0);
   s.context = fopen(argv[4], "wb");

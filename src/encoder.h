@@ -3,6 +3,13 @@
 #define CHAOS_CAPTURE_ENCODER_H
 #include <stddef.h>
 #include <stdint.h>
+#ifndef CHAOS_DISPLAY_WIDTH
+#define CHAOS_DISPLAY_WIDTH 336
+#define CHAOS_DISPLAY_HEIGHT 480
+#endif
+_Static_assert((CHAOS_DISPLAY_WIDTH == 336 && CHAOS_DISPLAY_HEIGHT == 480) ||
+               (CHAOS_DISPLAY_WIDTH == 432 && CHAOS_DISPLAY_HEIGHT == 514),
+               "unsupported capture geometry");
 /* A worker owns the stream and supplies complete immutable BGR888 frames.
  * A sink must accept all bytes or fail. Discard the staging file on failure. */
 enum image_kind { STILL_BMP, STILL_PNG, MOVIE_APNG, MOVIE_GIF };
@@ -12,7 +19,8 @@ typedef struct {
   uint32_t width, height, total, frames, sequence;
   enum image_kind kind;
   int failed;
-  uint8_t row[1040];
+  /* RGB scanline plus fdAT sequence, DEFLATE framing, filter and Adler. */
+  uint8_t row[3 * CHAOS_DISPLAY_WIDTH + 16];
 } image_stream;
 static void put(image_stream *s, const void *b, uint32_t n) {
   if (!s->failed && n && s->write(s->context, b, n))
@@ -46,7 +54,8 @@ static void chunk(image_stream *s, const char *tag, const uint8_t *b,
 }
 static int begin_image(image_stream *s, enum image_kind k, uint32_t w,
                        uint32_t h, uint32_t count) {
-  if (!s || !s->write || !w || w > 336 || !h || h > 480 || !count ||
+  if (!s || !s->write || !w || w > CHAOS_DISPLAY_WIDTH ||
+      !h || h > CHAOS_DISPLAY_HEIGHT || !count ||
       count > 36000 || (unsigned)k > MOVIE_GIF ||
       (k <= STILL_PNG && count != 1))
     return -1;

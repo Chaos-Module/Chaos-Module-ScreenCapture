@@ -22,11 +22,12 @@ static int32_t encode(uint32_t op, const uint8_t *pixels, uint32_t delay,
   output = sink;
   if (op <= MOVIE_GIF) {
     movie.write = append;
-    return begin_image(&movie, (enum image_kind)op, 336, 480,
+    return begin_image(&movie, (enum image_kind)op, CHAOS_DISPLAY_WIDTH, CHAOS_DISPLAY_HEIGHT,
                        op < 2 ? 1 : 36000);
   }
   if (op == 4)
-    return write_frame(&movie, pixels, 336 * 480 * 3, 336 * 3, (uint16_t)delay);
+    return write_frame(&movie, pixels, CHAOS_DISPLAY_WIDTH * CHAOS_DISPLAY_HEIGHT * 3,
+                       CHAOS_DISPLAY_WIDTH * 3, (uint16_t)delay);
   if (op != 5 || !movie.frames || movie.failed)
     return -22;
   movie.total = movie.frames;

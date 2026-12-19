@@ -15,7 +15,7 @@ int main(int argc, char **argv) {
   assert(argc == 3);
   file = fopen(argv[2], "wb");
   assert(file);
-  static uint8_t pixels[336 * 480 * 3];
+  static uint8_t pixels[CHAOS_DISPLAY_WIDTH * CHAOS_DISPLAY_HEIGHT * 3];
   int kind = atoi(argv[1]);
   assert(encode(kind, NULL, 0, save) == 0);
   assert(encode(4, pixels, 84, save) == 0);
